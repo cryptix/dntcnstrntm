@@ -51,17 +51,27 @@ The novel and interesting part is the *integration* — TMS-backed beliefs feedi
 - [x] Example constraints: resource limits, topic caps, time budgets
 - [ ] (Stretch) Solverl/MiniZinc adapter behind the same `Solver` behaviour
 
-### Phase 5: Agent Loop
-A BDI (Belief-Desire-Intention) cycle wired to the propagator network.
+### Phase 5: BDI Agent Loop with Soufflé Datalog
+A BDI (Belief-Desire-Intention) cycle using Soufflé Datalog as the rule engine, inspired by Winter's neurosymbolic architecture. The Network + JTMS serves as the belief store; Soufflé evaluates rules each tick; derived facts flow back as justified beliefs.
 
 **Design note — JTMS is single-context.** The JTMS maintains one coherent worldview at a time. To compare "what if I pursue interest A vs B," you retract/reassert assumptions and wait for re-propagation each time. An ATMS handles multiple contexts simultaneously but is substantially harder to implement and the label management gets expensive. For this project, JTMS + retract/reassert is sufficient. If you hit the ceiling, consider snapshot/restore of the JTMS state before reaching for a full ATMS.
 
-- [ ] **Perceive** — ingest external info as TMS assumptions
-- [ ] **Propagate** — let the network settle to fixpoint
-- [ ] **Deliberate** — call `Solver` to select goals
-- [ ] **Act** — spawn supervised tasks to pursue goals
-- [ ] **Reflect** — retract weakest assumptions on contradiction
+**Design note — epistemic categories.** Following Winter's Lojban-inspired model, beliefs carry an epistemic type: `:djuno` (known from direct observation), `:jimpe` (understood via rule inference), `:jinvi` (evidence-based opinion), or `:krici` (axiomatic commitment). This makes the system's reasoning inspectable and allows qualitatively different behavior based on *how* something is known. See `Propagator.Belief`.
+
+**Design note — tick-based Datalog evaluation.** Like Winter, the full Datalog program reloads from scratch each cycle (no incremental evaluation). Facts are generated from the current Network state, Soufflé derives new relations, and results flow back as `:jimpe` beliefs. This creates a natural "deliberation pause" and keeps reasoning fully inspectable.
+
+- [x] **Perceive** — read mock HA sensor state → assert as `:djuno` beliefs via JTMS assumptions
+- [x] **Propagate** — generate Datalog facts → run Soufflé CLI → ingest derived relations as `:jimpe` beliefs
+- [x] **Deliberate** — read derived actuator beliefs → decide HA service calls
+- [x] **Act** — execute service calls against mock HA
+- [x] **Reflect** — retract stale beliefs, check for contradictions
+- [x] Epistemic belief model (`Propagator.Belief`) with Winter's four categories
+- [x] Soufflé Datalog integration (`Propagator.Datalog`) — fact generation, CLI invocation, output parsing
+- [x] Mock Home Assistant (`Propagator.MockHA`) — simulated sensors and actuators
+- [x] Multi-room home domain (`Propagator.Domain.Home`) via `ValueInterface`
+- [x] Editable Datalog rules (`priv/rules/home.dl`) — change behavior without recompiling
 - [ ] Interactive interface (LiveView or CLI) for querying beliefs
+- [ ] Real Home Assistant WebSocket integration (replace MockHA)
 
 ## Design Decisions
 
@@ -73,12 +83,17 @@ A record of known trade-offs, so future contributors understand why things are t
 | `Network` GenServer (Phase 3) | Loses one-process-per-cell elegance; gains throughput | You need cells distributed across nodes, or fault-isolation per cell matters |
 | `Solver` behaviour (Phase 4) | AC-3 for learning, external solver for production | Never — the behaviour abstraction costs nothing and keeps options open |
 | `BeliefCell` as `{value, tms_node}` pairs | Sidesteps monotonicity; active set is a derived view | You need true lattice merge semantics on belief values (unlikely) |
+| Soufflé CLI for Datalog (Phase 5) | External OS dependency; ~50–200ms per eval; no incremental; simplest integration | Evaluation latency matters (switch to in-process Datalog or fogfish/datalog) |
+| Tick-based BDI cycle (Phase 5) | Full reload each cycle like Winter; simple mental model; less responsive than event-driven | Sensor-to-action latency matters (add fast-path event-driven propagators alongside slow Datalog path) |
+| Epistemic categories (Phase 5) | Richer than binary beliefs; enables confidence-differentiated behavior; more complex belief model | You don't need differentiated confidence levels for your domain |
 
 ## References
 
 - Radul, *Propagation Networks* (MIT thesis)
 - Forbus & de Kleer, [*Building Problem Solvers*](https://qrg.northwestern.edu/BPS/readme.html) — Ch. 6 for JTMS
 - [Solverl](https://github.com/bokner/solverl) — Elixir bridge to MiniZinc
+- [Winter](https://bsky.app/profile/winter.razorgirl.diy) — Quinn Wilton's Bluesky bot using Soufflé Datalog + AT Protocol for neurosymbolic reasoning
+- [Soufflé](https://souffle-lang.github.io/) — high-performance Datalog engine (required for Phase 5)
 
 ## Installation
 
