@@ -1,0 +1,79 @@
+// Home automation rules — evaluated by Soufflé each BDI tick.
+//
+// Facts are generated from the Network belief store by Propagator.Agent.
+// Derived relations feed back as :jimpe (understood) beliefs.
+//
+// Edit these rules without recompiling — the agent reads this file each cycle.
+
+// --- Input declarations (populated by fact generation) ---
+
+.decl known_room(room: symbol)
+.decl occupied(room: symbol)
+.decl temperature(room: symbol, value: number)
+.decl humidity(room: symbol, value: number)
+.decl time_period(period: symbol)
+.decl light_level(room: symbol, lux: number)
+
+// --- Derived relations (output) ---
+
+.decl should_light_on(room: symbol)
+.decl should_light_off(room: symbol)
+.decl should_cool(room: symbol)
+.decl should_heat(room: symbol)
+.decl comfortable(room: symbol)
+.decl needs_attention(room: symbol, reason: symbol)
+
+.output should_light_on
+.output should_light_off
+.output should_cool
+.output should_heat
+.output comfortable
+.output needs_attention
+
+// --- Rules ---
+
+// Lights follow occupancy
+should_light_on(Room) :-
+    occupied(Room).
+
+should_light_off(Room) :-
+    known_room(Room),
+    !occupied(Room).
+
+// HVAC follows temperature thresholds when occupied
+should_cool(Room) :-
+    temperature(Room, T),
+    T > 76,
+    occupied(Room).
+
+should_heat(Room) :-
+    temperature(Room, T),
+    T < 68,
+    occupied(Room).
+
+// Comfort: occupied, temperature in range, not too humid
+comfortable(Room) :-
+    occupied(Room),
+    temperature(Room, T),
+    T >= 68,
+    T <= 76,
+    humidity(Room, H),
+    H >= 30,
+    H <= 60.
+
+// Attention needed for extreme conditions
+needs_attention(Room, "too_hot") :-
+    temperature(Room, T),
+    T > 85.
+
+needs_attention(Room, "too_cold") :-
+    temperature(Room, T),
+    T < 55.
+
+needs_attention(Room, "too_humid") :-
+    humidity(Room, H),
+    H > 70.
+
+needs_attention(Room, "too_dry") :-
+    humidity(Room, H),
+    H < 20.
